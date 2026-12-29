@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: mongo-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mongo}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: mongo}}
+  template:
+    metadata: {labels: {app: mongo}}
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:7
+          volumeMounts: [{name: data, mountPath: /data/db}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: mongo-data}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mongo}
+spec:
+  selector: {app: mongo}
+  ports: [{port: 27017}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      containers:
+        - name: api
+          image: roadrel:local
+          imagePullPolicy: IfNotPresent
+          env: [{name: MONGO_URI, value: "mongodb://mongo:27017"}]
+          ports: [{containerPort: 8000}]
+          readinessProbe: {httpGet: {path: /health, port: 8000}}
+          livenessProbe: {httpGet: {path: /health, port: 8000}, initialDelaySeconds: 15}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api}
+spec:
+  selector: {app: api}
+  ports: [{port: 8000}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: collector}
+spec:
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: collector
+              image: roadrel:local
+              imagePullPolicy: IfNotPresent
+              command: [python, -m, roadrel.collector]
+              env:
+                - {name: MONGO_URI, value: "mongodb://mongo:27017"}
+                - name: TOMTOM_KEY
+                  valueFrom: {secretKeyRef: {name: tomtom, key: key}}

@@ -1,0 +1,10 @@
+pandas
+numpy
+scikit-learn
+lifelines
+fastapi
+uvicorn
+pymongo
+requests
+pytest
+matplotlib

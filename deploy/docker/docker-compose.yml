@@ -1,0 +1,19 @@
+services:
+  mongo:
+    image: mongo:7
+    volumes: [mongo-data:/data/db]
+  api:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    image: roadrel:local
+    environment: {MONGO_URI: "mongodb://mongo:27017"}
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [mongo]
+  collector:
+    image: roadrel:local
+    environment: {MONGO_URI: "mongodb://mongo:27017", TOMTOM_KEY: "${TOMTOM_KEY:-}"}
+    command: sh -c "while true; do python -m roadrel.collector; sleep 600; done"
+    depends_on: [mongo]
+volumes:
+  mongo-data:
