@@ -13,6 +13,7 @@ frontend/                  React dashboard
 deploy/
   docker/docker-compose.yml
   k8s/app.yaml
+render.yaml                  Render API + scheduled collector blueprint
 .env                       Local secrets; ignored by Git
 ```
 
@@ -208,3 +209,34 @@ Give clients the deployed base URL and endpoint paths. Keep MongoDB credentials
 server-side; clients should call the FastAPI endpoints, not connect directly to
 the database. The Compose port binding is local-only, so Compose as written is
 for development on the same machine, not public hosting.
+
+## Host a public demo (Vercel + Render + Atlas)
+
+The repository includes a Render Blueprint in `render.yaml` and Vercel SPA
+configuration in `frontend/vercel.json`. Provisioning actual cloud services
+requires accounts at each provider and pushing this repository to a Git
+provider connected to them.
+
+1. **MongoDB Atlas:** create a database and app user; copy the `mongodb+srv://`
+   connection string. Allow Render's outbound IP ranges in Atlas Network
+   Access. Do not put database credentials in Vercel or source files.
+2. **Vercel:** import the repository, set the project root to `frontend`, and
+   deploy once without `VITE_API_BASE_URL` to get the public site URL. The
+   dashboard will show that the API is not connected yet. Use Vite's default
+   build command `npm run build` and output directory `dist`.
+3. **Render:** create a new Blueprint from this repository and use the root
+   `render.yaml`. Supply `MONGO_URI` to the shared environment group, the
+   rotated `TOMTOM_KEY` to the collector, and `CORS_ORIGINS` as the Vercel
+   production origin (scheme and hostname only). The Blueprint creates the API
+   web service and a collector cron job scheduled every ten minutes. The cron
+   service has a minimum $1/month charge plus compute usage. The free API
+   instance may sleep after inactivity, causing a slower first request.
+4. Set Vercel's Production `VITE_API_BASE_URL` to the Render API URL (no
+   trailing slash), then redeploy the frontend. The API only allows configured
+   CORS origins; use a stable production domain since Vercel preview URLs vary.
+5. Visit the Vercel site. Check the API `/health` route and wait for the first
+   scheduled collector run to populate readings.
+
+The API currently has no authentication or rate limiting. Treat the URL as a
+public demo, do not store sensitive data in this database, and keep both
+provider credentials in Render's environment settings.

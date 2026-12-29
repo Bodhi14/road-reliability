@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
+const API_DOCS_URL = API_BASE || 'http://127.0.0.1:8000'
 
 const SAMPLE_RELIABILITY = [
   { corridor: 'corridor_1', planning_time_index: 1.42, buffer_time_index: 0.31, congested_share: 0.38, episodes: 24 },
@@ -22,6 +23,9 @@ async function getJson(path) {
   const body = await response.json().catch(() => ({}))
   if (!response.ok) {
     throw new Error(body.detail || `Request failed (${response.status})`)
+  }
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('API returned a non-JSON response. Check VITE_API_BASE_URL in Vercel.')
   }
   return body
 }
@@ -131,9 +135,10 @@ function App() {
       ])
 
     const connected = healthResult.status === 'fulfilled'
+    const showPreview = !connected && import.meta.env.DEV
     setApiConnected(connected)
-    setDemoMode(!connected)
-    if (!connected) {
+    setDemoMode(showPreview)
+    if (showPreview) {
       setReliability(SAMPLE_RELIABILITY)
       setReliabilityError('')
     } else if (reliabilityResult.status === 'fulfilled') {
@@ -144,7 +149,7 @@ function App() {
       setReliabilityError(reliabilityResult.reason.message)
     }
 
-    if (!connected) {
+    if (showPreview) {
       setPredictions(SAMPLE_PREDICTIONS)
       setPredictionError('')
     } else if (predictionResult.status === 'fulfilled') {
@@ -155,11 +160,11 @@ function App() {
       setPredictionError(predictionResult.reason.message)
     }
 
-    if (connected && freshnessResult.status === 'fulfilled') {
-      setFreshness(freshnessResult.value.age_min)
-      setFreshnessError('')
-    } else if (!connected) {
+    if (showPreview) {
       setFreshness(null)
+      setFreshnessError('')
+    } else if (freshnessResult.status === 'fulfilled') {
+      setFreshness(freshnessResult.value.age_min)
       setFreshnessError('')
     } else {
       setFreshness(null)
@@ -324,7 +329,7 @@ function App() {
               </div>
               <div className="panel-footer">
                 <span><StatusDot tone={reliability.length ? 'green' : 'amber'} /> {reliability.length ? 'Summary calculated from stored readings' : 'Waiting for readings'}</span>
-                <a href="http://127.0.0.1:8000/docs" target="_blank" rel="noreferrer">API docs <span aria-hidden="true">↗</span></a>
+                <a href={`${API_DOCS_URL}/docs`} target="_blank" rel="noreferrer">API docs <span aria-hidden="true">↗</span></a>
               </div>
             </section>
 
