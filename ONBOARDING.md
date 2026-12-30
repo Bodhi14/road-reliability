@@ -13,7 +13,6 @@ frontend/                  React dashboard
 deploy/
   docker/docker-compose.yml
   k8s/app.yaml
-render.yaml                  Render API + scheduled collector blueprint
 .env                       Local secrets; ignored by Git
 ```
 
@@ -210,33 +209,36 @@ server-side; clients should call the FastAPI endpoints, not connect directly to
 the database. The Compose port binding is local-only, so Compose as written is
 for development on the same machine, not public hosting.
 
-## Host a public demo (Vercel + Render + Atlas)
+## Host a public demo (Vercel + MongoDB Atlas)
 
-The repository includes a Render Blueprint in `render.yaml` and Vercel SPA
-configuration in `frontend/vercel.json`. Provisioning actual cloud services
-requires accounts at each provider and pushing this repository to a Git
-provider connected to them.
+The repository includes a Vercel FastAPI entrypoint in `backend/app.py` and
+React SPA configuration in `frontend/vercel.json`. Import the repository into
+Vercel as two projects, each with a different root directory.
 
-1. **MongoDB Atlas:** create a database and app user; copy the `mongodb+srv://`
-   connection string. Allow Render's outbound IP ranges in Atlas Network
-   Access. Do not put database credentials in Vercel or source files.
-2. **Vercel:** import the repository, set the project root to `frontend`, and
-   deploy once without `VITE_API_BASE_URL` to get the public site URL. The
-   dashboard will show that the API is not connected yet. Use Vite's default
-   build command `npm run build` and output directory `dist`.
-3. **Render:** create a new Blueprint from this repository and use the root
-   `render.yaml`. Supply `MONGO_URI` to the shared environment group, the
-   rotated `TOMTOM_KEY` to the collector, and `CORS_ORIGINS` as the Vercel
-   production origin (scheme and hostname only). The Blueprint creates the API
-   web service and a collector cron job scheduled every ten minutes. The cron
-   service has a minimum $1/month charge plus compute usage. The free API
-   instance may sleep after inactivity, causing a slower first request.
-4. Set Vercel's Production `VITE_API_BASE_URL` to the Render API URL (no
-   trailing slash), then redeploy the frontend. The API only allows configured
-   CORS origins; use a stable production domain since Vercel preview URLs vary.
-5. Visit the Vercel site. Check the API `/health` route and wait for the first
-   scheduled collector run to populate readings.
+1. **MongoDB Atlas:** create a database user and database; copy the
+   `mongodb+srv://` connection string. Vercel serverless functions may require
+   allowing `0.0.0.0/0` in Atlas Network Access. Restrict the user to the
+   project database and use a strong password. Never put the connection string
+   in frontend settings or source files.
+2. **Backend project:** import the repository into Vercel and set **Root
+   Directory** to `backend`. Vercel detects FastAPI from `requirements.txt`,
+   exports the app from `app.py`, and uses Python 3.12 from `.python-version`.
+   Add Production environment variables `MONGO_URI` (Atlas connection string)
+   and `CORS_ORIGINS` (the frontend's stable origin, scheme and hostname only,
+   e.g. `https://your-site.vercel.app`). Deploy and test `/health`.
+3. **Frontend project:** import the same repository again and set **Root
+   Directory** to `frontend`. Vercel's Vite defaults use `npm run build` and
+   output directory `dist`. Set Production `VITE_API_BASE_URL` to the backend
+   deployment URL without a trailing slash, then redeploy.
+4. Open the frontend and verify its API status. Real metrics require readings
+   in Atlas; Vercel does not start the collector when deploying the API.
+
+**Free-plan constraint:** Vercel Hobby supports cron schedules no more often
+than once per day, so it cannot run this project's collector every ten
+minutes. The backend API may fit the Hobby usage allowances, but continuous
+TomTom collection needs a separate scheduler/worker, or the collector can be
+run manually.
 
 The API currently has no authentication or rate limiting. Treat the URL as a
-public demo, do not store sensitive data in this database, and keep both
-provider credentials in Render's environment settings.
+public demo, do not store sensitive data in this database, and keep MongoDB
+credentials only in the backend project's Vercel environment variables.

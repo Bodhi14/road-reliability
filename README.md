@@ -6,7 +6,6 @@ The project is organized into three main areas:
   Python dependencies, tests, and Docker image definition.
 - [`frontend/`](./frontend/) — React dashboard.
 - [`deploy/`](./deploy/) — Docker Compose and Kubernetes deployment files.
-- [`render.yaml`](./render.yaml) — Render API and scheduled collector blueprint.
 
 See the [onboarding guide](./ONBOARDING.md) for the application flowchart,
 endpoint overview, and detailed local and deployment steps.
@@ -49,42 +48,42 @@ Set-Location .\backend
 ..\.venv\Scripts\python.exe -m pytest
 ```
 
-## Public demo deployment (Vercel + Render + MongoDB Atlas)
+## Public demo deployment (Vercel + MongoDB Atlas)
 
-The React app is deployed as a Vercel Vite site. The FastAPI service and the
-10-minute collector run as separate Render services, sharing a MongoDB Atlas
-connection. They are configured in [`render.yaml`](./render.yaml). No database
-or API credentials belong in the repository or Vercel frontend settings except
-the public API base URL.
+Vercel can host the FastAPI backend as a Python Function and the React app as a
+separate Vite project. The backend entrypoint is [`backend/app.py`](./backend/app.py);
+the Vercel project root must be `backend`. The frontend project root is
+`frontend`. Both projects can be imported from the same Git repository.
 
-1. Push this repository to a Git provider account connected to Render and
-   Vercel. The Render Blueprint and Vercel Git integration deploy from that
-   repository.
+1. Push the repository to a Git provider and import it into Vercel twice. Set
+   the first project's **Root Directory** to `backend` and the second one's
+   to `frontend`. Vercel detects FastAPI from `backend/requirements.txt` and
+   uses `backend/.python-version` (Python 3.12).
 2. Create an Atlas database user and database, then copy its `mongodb+srv://`
-   connection string. Configure Atlas Network Access to allow the Render
-   service's outbound IP ranges. Never put this value in frontend variables.
-3. In Vercel, import the repo and set the project **Root Directory** to
-   `frontend`. Deploy once without `VITE_API_BASE_URL` to get the public site
-   URL; the dashboard will clearly show that the API is not connected yet.
-   Vercel's Vite defaults use `npm run build` and `dist`.
-4. In Render, create a **Blueprint** from the repository root using
-   [`render.yaml`](./render.yaml). When prompted, provide `MONGO_URI` in the
-   `road-reliability-shared` environment group, the rotated `TOMTOM_KEY` for
-   the collector, and `CORS_ORIGINS` as the Vercel production origin (scheme
-   and hostname only, e.g. `https://your-site.vercel.app`). Render Cron Jobs
-   are billed separately (minimum $1/month plus compute usage); its free web
-   service can spin down when idle, so the first API request may be slow.
-5. Add `VITE_API_BASE_URL` to Vercel's Production environment variables with
-   the deployed Render API URL (no trailing slash), then redeploy the frontend.
-   Use a stable production domain for CORS; Vercel preview URLs change per
-   deployment.
-6. Visit the Vercel URL. Confirm `/health` works at the Render API URL and the
-   dashboard reports the API online. After the first successful scheduled
-   collection, the real corridor metrics will populate.
+   connection string. In Atlas Network Access, allow connections from anywhere
+   (`0.0.0.0/0`) if required by Vercel's serverless egress; use a strong,
+   database-scoped user and never put this URI in the frontend.
+3. In the backend Vercel project's Production environment variables, set
+   `MONGO_URI` to the Atlas connection string and `CORS_ORIGINS` to the
+   frontend's stable production origin, e.g. `https://your-site.vercel.app`
+   (scheme and hostname only). Do not set `TOMTOM_KEY` there; the API does not
+   call TomTom.
+4. Deploy the backend. Check `https://<backend-project>.vercel.app/health`.
+   Set `VITE_API_BASE_URL` in the frontend Vercel project to that backend URL
+   with no trailing slash, then redeploy the frontend.
+5. Visit the frontend and verify that the dashboard reports the API online.
+   The API requires readings in Atlas; an empty collection will not provide
+   real corridor metrics.
 
-The API is public and currently has no authentication or rate limiting; share
-the demo URL only with that limitation in mind. Keep TomTom and Atlas secrets
-in Render's secret environment variables.
+**Free-plan limitation:** Vercel Hobby cron jobs can run only once per day,
+not every ten minutes. The FastAPI API can be hosted on Hobby within its usage
+allowances, but this does not keep the TomTom collector running. Run the
+collector manually or choose a separate scheduler/worker for ongoing
+collection.
+
+The API is public and currently has no authentication or rate limiting. Treat
+it as a public demo and do not store sensitive data in this database. Keep
+MongoDB credentials only in the backend project's Vercel environment settings.
 
 ## Collect real traffic data locally
 
