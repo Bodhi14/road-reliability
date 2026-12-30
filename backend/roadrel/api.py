@@ -1,9 +1,22 @@
+import os
 import time
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from . import config, metrics, model, storage
 
 app = FastAPI(title="Road Reliability API")
+cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
 _cache = {"at": 0, "value": None}
 
 def data():
@@ -14,7 +27,7 @@ def data():
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "data_mode": os.getenv("DATA_MODE", "unknown")}
 
 @app.get("/freshness")
 def freshness():

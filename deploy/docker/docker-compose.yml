@@ -2,18 +2,45 @@ services:
   mongo:
     image: mongo:7
     volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   api:
     build:
       context: backend
       dockerfile: Dockerfile
     image: roadrel:local
-    environment: {MONGO_URI: "mongodb://mongo:27017"}
+    environment:
+      MONGO_URI: "mongodb://mongo:27017"
+      DATA_MODE: "${DATA_MODE:-synthetic}"
     ports: ["127.0.0.1:8000:8000"]
-    depends_on: [mongo]
+    depends_on:
+      mongo:
+        condition: service_healthy
+  frontend:
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+    ports: ["127.0.0.1:5173:80"]
+    depends_on: [api]
+  simulator:
+    profiles: ["demo"]
+    image: roadrel:local
+    environment: {MONGO_URI: "mongodb://mongo:27017"}
+    command: ["python", "-m", "roadrel.simulator"]
+    depends_on:
+      mongo:
+        condition: service_healthy
   collector:
+    profiles: ["live"]
     image: roadrel:local
     environment: {MONGO_URI: "mongodb://mongo:27017", TOMTOM_KEY: "${TOMTOM_KEY:-}"}
-    command: sh -c "while true; do python -m roadrel.collector; sleep 600; done"
-    depends_on: [mongo]
+    command: ["sh", "-c", "while true; do python -m roadrel.collector; sleep 600; done"]
+    depends_on:
+      mongo:
+        condition: service_healthy
 volumes:
   mongo-data:
+    name: "${MONGO_VOLUME:-roadrel-demo-data}"
