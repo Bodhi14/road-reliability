@@ -118,6 +118,7 @@ function App() {
   const [demoMode, setDemoMode] = useState(false)
   const [predictionError, setPredictionError] = useState('')
   const [apiConnected, setApiConnected] = useState(null)
+  const [dataMode, setDataMode] = useState('')
   const [freshness, setFreshness] = useState(null)
   const [freshnessError, setFreshnessError] = useState('')
   const [reliabilityError, setReliabilityError] = useState('')
@@ -137,6 +138,7 @@ function App() {
     const connected = healthResult.status === 'fulfilled'
     const showPreview = !connected && import.meta.env.DEV
     setApiConnected(connected)
+    setDataMode(connected ? healthResult.value.data_mode : '')
     setDemoMode(showPreview)
     if (showPreview) {
       setReliability(SAMPLE_RELIABILITY)
@@ -192,10 +194,15 @@ function App() {
     : apiConnected
       ? 'API connected'
       : 'API offline'
+  const sourceLabel = dataMode === 'synthetic'
+    ? 'Synthetic readings'
+    : dataMode === 'tomtom'
+      ? 'TomTom readings'
+      : ''
   const freshnessLabel = demoMode
     ? 'Illustrative sample data'
     : freshness !== null
-    ? `Updated ${formatNumber(freshness, 0)} min ago`
+    ? `${sourceLabel ? `${sourceLabel} · ` : ''}Updated ${formatNumber(freshness, 0)} min ago`
     : freshnessError || 'Waiting for readings'
 
   return (

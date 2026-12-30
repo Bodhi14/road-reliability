@@ -4,17 +4,45 @@
 
 ```text
 backend/
-  roadrel/                 FastAPI app, collection, storage, metrics, prediction
+  roadrel/                 FastAPI app, collection, simulation, storage, metrics, prediction
   road_reliability.py      Route/leg reliability analysis and plots
   tests/                   Backend tests
   requirements.txt         Python dependencies
   Dockerfile               Backend application image
-frontend/                  React dashboard
+frontend/                  React dashboard, Dockerfile, and local Nginx proxy
 deploy/
   docker/docker-compose.yml
   k8s/app.yaml
 .env                       Local secrets; ignored by Git
 ```
+
+## Local substitute for the cloud architecture
+
+The cloud diagram's flow can be demonstrated locally without paying for a
+cloud tenant or using a cloud account:
+
+```mermaid
+flowchart LR
+    SIM["Synthetic simulator<br/>14 days of history + fresh readings"] --> DB["Local MongoDB<br/>Docker volume"]
+    TOM["Optional TomTom collector<br/>live profile + API key"] --> DB
+    DB --> API["FastAPI<br/>metrics + prediction"]
+    API --> WEB["Nginx + React dashboard"]
+    API --> DOCS["Swagger / other HTTP clients"]
+```
+
+| Cloud-architecture concern | Local demonstration |
+| --- | --- |
+| Data providers / ingestion | Built-in simulator by default; optional TomTom collector when explicitly enabled |
+| Database and persistence | MongoDB container with a named local Docker volume |
+| Processing and analytics | Existing FastAPI metrics and prediction modules |
+| API gateway / distribution | FastAPI endpoints behind Nginx for dashboard requests; Swagger remains available |
+| User-facing output | React dashboard served by local Nginx |
+| Cloud orchestration, managed stream processing, cloud IAM, and public distribution | Not included; Docker Compose is a single-machine development stack |
+
+This is an architecture-shaped local demonstration, not a local clone of AWS,
+Azure, or GCP. The simulator data is illustrative and must not be presented as
+real traffic. Docker Compose keeps the API and MongoDB local to the machine;
+only the browser-facing ports are bound to loopback.
 
 ## Who is the FastAPI client?
 
@@ -163,28 +191,39 @@ Set-Location .\backend
 It creates `backend/outputs/reliability_by_route_hour.csv` and one
 `backend/outputs/reliability_<route_id>.png` per sample route.
 
-## Run the API, collector, and local MongoDB with Docker Compose
+## Run the complete local demo with Docker Compose
 
-1. In the ignored root `.env` file, replace the `TOMTOM_KEY` placeholder with
-   a valid, rotated TomTom Routing API key. Do not commit `.env`.
-2. Edit `CORRIDORS` in `backend/roadrel/config.py` to set the route endpoints
-   you want to poll.
-3. Make sure Docker Desktop is running, then run in PowerShell from the project
-   root:
+Make sure Docker Desktop is running, then run in PowerShell from the project
+root:
 
-   ```powershell
-   docker compose --env-file .env -f deploy\docker\docker-compose.yml --project-directory . up --build
-   ```
+```powershell
+docker compose --profile demo -f deploy\docker\docker-compose.yml --project-directory . up --build
+```
 
-Compose starts MongoDB, the FastAPI server, and a collector loop. The collector
-calls TomTom for each configured corridor, stores successful readings in
-MongoDB, then waits 10 minutes before the next pass. The API is bound to
-`127.0.0.1:8000`; browse to `http://127.0.0.1:8000/docs`. Stop the services with
-Ctrl+C. Compose uses its own MongoDB container, not Atlas.
+The `demo` profile starts MongoDB, FastAPI, the React dashboard behind Nginx,
+and the synthetic simulator. On first startup, the simulator inserts 14 days
+of history and writes a fresh reading for every configured corridor every ten
+minutes. This makes `/freshness`, `/reliability`, and `/predict` demonstrable
+without a TomTom key. Visit `http://127.0.0.1:5173` for the dashboard and
+`http://127.0.0.1:8000/docs` for Swagger. Stop the services with Ctrl+C.
+MongoDB data persists in the `roadrel-demo-data` Docker volume across restarts.
+The dashboard labels this feed as synthetic.
 
-To show the React client alongside Compose, open a second PowerShell terminal,
-then run `Set-Location .\frontend; npm install; npm run dev` from the project
-root. Open the Vite URL printed in the terminal.
+For live TomTom collection instead, stop the demo and use the `live` profile
+with a valid `TOMTOM_KEY` in the ignored root `.env` file. Configure the
+corridors in `backend/roadrel/config.py` first, and set `DATA_MODE=tomtom` and
+`MONGO_VOLUME=roadrel-live-data` in `.env` to keep live readings separate from
+the default synthetic-data volume:
+
+```powershell
+docker compose --env-file .env --profile live -f deploy\docker\docker-compose.yml --project-directory . up --build
+```
+
+The `live` profile makes outbound TomTom API calls; it is still hosted on your
+machine and uses local MongoDB. The `demo` profile defaults to
+`roadrel-demo-data`; the live profile command above uses `roadrel-live-data`.
+When switching modes, set the corresponding `DATA_MODE` and `MONGO_VOLUME`
+values in `.env` so the dashboard and database stay aligned.
 
 ## Kubernetes (kind)
 

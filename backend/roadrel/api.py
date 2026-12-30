@@ -27,7 +27,7 @@ def data():
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "data_mode": os.getenv("DATA_MODE", "unknown")}
 
 @app.get("/freshness")
 def freshness():

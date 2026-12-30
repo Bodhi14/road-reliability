@@ -10,6 +10,29 @@ The project is organized into three main areas:
 See the [onboarding guide](./ONBOARDING.md) for the application flowchart,
 endpoint overview, and detailed local and deployment steps.
 
+## Full local architecture demo (no cloud account or API key)
+
+With Docker Desktop running, start the complete local stack from the project
+root in PowerShell:
+
+```powershell
+docker compose --profile demo -f deploy\docker\docker-compose.yml --project-directory . up --build
+```
+
+Open the dashboard at `http://127.0.0.1:5173` and the API docs at
+`http://127.0.0.1:8000/docs`. This starts a local MongoDB with a persistent
+Docker volume, the FastAPI service, an Nginx-served React dashboard, and a
+synthetic simulator that seeds 14 days of history and then writes fresh
+readings every 10 minutes. No cloud tenant, TomTom key, or external database
+is used. Stop with Ctrl+C.
+
+The local stack demonstrates the same application flow as the cloud diagram:
+ingestion -> storage -> processing and prediction -> API -> dashboard. It is
+not a drop-in simulation of managed Kafka/Flink, Kubernetes, cloud IAM, or
+external data providers; it keeps those costly/integration-heavy components
+out of the student's local demo. See [ONBOARDING.md](./ONBOARDING.md) for the
+component mapping and the optional live-collection profile.
+
 ## Quick start (local sample data)
 
 From the project root in PowerShell, create an environment and install backend
@@ -88,14 +111,21 @@ MongoDB credentials only in the backend project's Vercel environment settings.
 ## Collect real traffic data locally
 
 Set a valid `TOMTOM_KEY` in the ignored root `.env` file and configure the
-corridors in `backend/roadrel/config.py`. Start the local MongoDB, API, and
-collector from the project root:
+corridors in `backend/roadrel/config.py`. If the demo simulator is already
+running, stop it first. Start the MongoDB, API, dashboard, and live collector
+profile from the project root:
 
 ```powershell
-docker compose --env-file .env -f deploy\docker\docker-compose.yml --project-directory . up --build
+docker compose --env-file .env --profile live -f deploy\docker\docker-compose.yml --project-directory . up --build
 ```
 
-The API is available at `http://127.0.0.1:8000`. For Kubernetes instructions,
-see the onboarding guide and manifests in [`deploy/k8s/`](./deploy/k8s/).
+Set `DATA_MODE=tomtom` and `MONGO_VOLUME=roadrel-live-data` in `.env` so the
+dashboard identifies the feed correctly and live readings use a separate
+MongoDB volume from the synthetic demo.
+This profile calls TomTom and stores the returned readings in local MongoDB;
+it does not incur cloud hosting costs, but it does use the TomTom service and
+its terms/limits. The dashboard is at `http://127.0.0.1:5173` and the API is
+at `http://127.0.0.1:8000`. For Kubernetes instructions, see the onboarding
+guide and manifests in [`deploy/k8s/`](./deploy/k8s/).
 
 Check TomTom's terms on storing data before collecting or publishing.
